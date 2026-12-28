@@ -1,0 +1,89 @@
+quarkus:
+  application:
+    name: aegispay-ledger-edsa-svc
+  http:
+    port: 8082
+    auth:
+      permission:
+        health:
+          paths: /q/health/*
+          policy: permit
+        api:
+          paths: /v1/*
+          policy: authenticated
+  oidc:
+    auth-server-url: "${AEGIS_OIDC_AUTH_SERVER_URL:http://localhost:8180/realms/aegispay}"
+    application-type: service
+    roles:
+      role-claim-path: realm_access/roles
+    token:
+      issuer: "${AEGIS_OIDC_ISSUER:http://localhost:8180/realms/aegispay}"
+      audience: "${AEGIS_OIDC_AUDIENCE:aegispay-api}"
+  mongodb:
+    connection-string: mongodb://localhost:27017/?replicaSet=rs0
+    database: ledger_db
+  virtual-threads:
+    enabled: true
+
+aegis:
+  sdk:
+    arch: EDSA
+  mongodb:
+    auto-migrate: true
+  ledger:
+    fee-bps: 300
+
+mp:
+  messaging:
+    incoming:
+      payment-events-in:
+        connector: smallrye-kafka
+        topic: aegis.payment.events.v1
+        group:
+          id: aegispay-ledger-edsa-svc
+        bootstrap:
+          servers: localhost:9092
+        key:
+          deserializer: org.apache.kafka.common.serialization.StringDeserializer
+        value:
+          deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+        enable:
+          auto:
+            commit: false
+        auto:
+          offset:
+            reset: earliest
+    outgoing:
+      ledger-events-out:
+        connector: smallrye-kafka
+        topic: aegis.ledger.events.v1
+        bootstrap:
+          servers: localhost:9092
+        key:
+          serializer: org.apache.kafka.common.serialization.StringSerializer
+        value:
+          serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+        acks: all
+        enable:
+          idempotence: true
+
+"%mtls":
+  quarkus:
+    tls:
+      internal-mtls:
+        reload-period: 30s
+        protocols: TLSv1.3
+        key-store:
+          pem:
+            "0":
+              cert: "${AEGIS_PKI_DIR:../aegispay-platform-sdk/infra/pki/generated}/ledger-edsa-svc.pem"
+              key: "${AEGIS_PKI_DIR:../aegispay-platform-sdk/infra/pki/generated}/ledger-edsa-svc.key"
+        trust-store:
+          pem:
+            certs: "${AEGIS_PKI_DIR:../aegispay-platform-sdk/infra/pki/generated}/ca-bundle.pem"
+    http:
+      ssl-port: 8082
+      tls-configuration-name: internal-mtls
+      insecure-requests: disabled
+      ssl:
+        client-auth: required
