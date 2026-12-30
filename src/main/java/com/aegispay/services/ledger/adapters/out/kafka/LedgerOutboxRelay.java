@@ -7,6 +7,7 @@ import com.aegispay.sdk.messaging.KafkaContextHeaders;
 import com.aegispay.sdk.messaging.OutboxStore.OutboxMessage;
 import com.aegispay.services.ledger.application.LedgerPorts.LedgerOutboxRelayPort;
 import io.quarkus.scheduler.Scheduled;
+import io.smallrye.reactive.messaging.MutinyEmitter;
 import io.smallrye.reactive.messaging.kafka.api.OutgoingKafkaRecordMetadata;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -26,13 +27,13 @@ public class LedgerOutboxRelay {
     private static final int MAX_ATTEMPTS = 5;
 
     private final LedgerOutboxRelayPort outboxPort;
-    private final Emitter<byte[]> emitter;
+    private final MutinyEmitter<byte[]> emitter;
     private final String workerId = "ledger-relay-" + UUID.randomUUID();
 
     @Inject
     public LedgerOutboxRelay(
             LedgerOutboxRelayPort outboxPort,
-            @Channel("ledger-events-out") Emitter<byte[]> emitter) {
+            @Channel("ledger-events-out") MutinyEmitter<byte[]> emitter) {
         this.outboxPort = outboxPort;
         this.emitter = emitter;
     }
@@ -58,7 +59,7 @@ public class LedgerOutboxRelay {
                         .withHeaders(headers)
                         .build();
 
-                emitter.send(Message.of(outboxMessage.payload()).addMetadata(metadata));
+                emitter.sendMessageAndAwait(Message.of(outboxMessage.payload()).addMetadata(metadata));
                 outboxPort.markSent(outboxMessage.eventId());
                 sentCount++;
             } catch (RuntimeException runtimeException) {
